@@ -1,0 +1,346 @@
+
+<h2 class="sr-only">Sopa de letras interactiva: 15 nacionalidades en francés con traducción al español y pronunciación de voz al hacer clic</h2>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-sans); }
+#game { padding: 1rem 0 2rem; }
+#header { text-align: center; margin-bottom: 1.25rem; }
+#header h1 { font-size: 18px; font-weight: 500; color: var(--color-text-primary); }
+#header p { font-size: 13px; color: var(--color-text-secondary); margin-top: 4px; }
+#stats { display: flex; gap: 8px; justify-content: center; margin-bottom: 1rem; }
+.stat { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 6px 14px; font-size: 13px; color: var(--color-text-secondary); }
+.stat span { font-weight: 500; color: var(--color-text-primary); }
+#grid-wrap { overflow-x: auto; margin-bottom: 1.25rem; }
+#grid { display: inline-grid; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); overflow: hidden; user-select: none; }
+.cell {
+  width: 30px; height: 30px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 500; color: var(--color-text-primary);
+  cursor: pointer; border: 0.5px solid var(--color-border-tertiary);
+  transition: background 0.1s;
+}
+.cell.selecting { background: #B5D4F4; color: #0C447C; }
+.cell.found { background: #9FE1CB; color: #085041; }
+.cell.found.selecting { background: #9FE1CB; color: #085041; }
+#toast {
+  text-align: center; min-height: 32px; margin-bottom: 1rem;
+  font-size: 14px; font-weight: 500; color: var(--color-text-success);
+  transition: opacity 0.3s;
+}
+#words-section { border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); overflow: hidden; }
+#words-title { background: var(--color-background-secondary); padding: 10px 14px; font-size: 12px; font-weight: 500; color: var(--color-text-secondary); border-bottom: 0.5px solid var(--color-border-tertiary); display: flex; align-items: center; gap: 6px; }
+#words-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0; }
+.word-chip {
+  padding: 9px 12px; font-size: 13px;
+  border: 0.5px solid var(--color-border-tertiary);
+  cursor: pointer; display: flex; align-items: center; gap: 7px;
+  color: var(--color-text-primary); background: var(--color-background-primary);
+  transition: background 0.15s;
+}
+.word-chip:hover { background: var(--color-background-secondary); }
+.word-chip.found { background: #E1F5EE; color: #085041; }
+.word-chip .chip-text { flex: 1; font-weight: 500; }
+.word-chip .chip-tr { font-size: 11px; color: var(--color-text-tertiary); }
+.word-chip.found .chip-tr { color: #0F6E56; }
+.word-chip .vol { font-size: 15px; color: var(--color-text-tertiary); flex-shrink: 0; }
+.word-chip.found .vol { color: #0F6E56; }
+#win-msg { display: none; text-align: center; padding: 1.5rem; background: #E1F5EE; border-top: 0.5px solid #9FE1CB; }
+#win-msg p { font-size: 16px; font-weight: 500; color: #085041; margin-bottom: 8px; }
+#win-msg button { font-size: 13px; padding: 6px 18px; border-radius: var(--border-radius-md); border: 0.5px solid #0F6E56; background: transparent; color: #085041; cursor: pointer; }
+</style>
+
+<div id="game">
+  <div id="header">
+    <h1>Les nationalités</h1>
+    <p>Encuentra las 15 nacionalidades · Haz clic en una palabra para escucharla</p>
+  </div>
+  <div id="stats">
+    <div class="stat">Encontradas: <span id="found-count">0</span>/15</div>
+    <div class="stat">Clics: <span id="click-count">0</span></div>
+  </div>
+  <div id="grid-wrap" style="display:flex;justify-content:center">
+    <div id="grid"></div>
+  </div>
+  <div id="toast"></div>
+  <div id="words-section">
+    <div id="words-title">
+      <i class="ti ti-volume" style="font-size:14px" aria-hidden="true"></i>
+      Haz clic en una palabra para ver la traducción y escuchar la pronunciación
+    </div>
+    <div id="words-grid"></div>
+    <div id="win-msg">
+      <p>Félicitations ! Toutes les nationalités trouvées !</p>
+      <button onclick="resetGame()"><i class="ti ti-refresh" style="font-size:13px" aria-hidden="true"></i> Jouer encore</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const WORDS = [
+  { fr: 'FRANCAIS',    es: 'francés/a',    ipa: 'fʁɑ̃sɛ' },
+  { fr: 'ESPAGNOL',    es: 'español/a',    ipa: 'ɛspaɲɔl' },
+  { fr: 'ALLEMAND',    es: 'alemán/a',     ipa: 'almɑ̃' },
+  { fr: 'ITALIEN',     es: 'italiano/a',   ipa: 'italjɛ̃' },
+  { fr: 'JAPONAIS',    es: 'japonés/a',    ipa: 'ʒapɔnɛ' },
+  { fr: 'ANGLAIS',     es: 'inglés/a',     ipa: 'ɑ̃glɛ' },
+  { fr: 'AMERICAIN',   es: 'americano/a',  ipa: 'ameʁikɛ̃' },
+  { fr: 'SUISSE',      es: 'suizo/a',      ipa: 'sɥis' },
+  { fr: 'BELGE',       es: 'belga',        ipa: 'bɛlʒ' },
+  { fr: 'MEXICAIN',    es: 'mexicano/a',   ipa: 'mɛksikɛ̃' },
+  { fr: 'PORTUGAIS',   es: 'portugués/a',  ipa: 'pɔʁtygɛ' },
+  { fr: 'CHINOIS',     es: 'chino/a',      ipa: 'ʃinwa' },
+  { fr: 'BRESILIEN',   es: 'brasileño/a',  ipa: 'bʁeziljɛ̃' },
+  { fr: 'CANADIEN',    es: 'canadiense',   ipa: 'kanadjɛ̃' },
+  { fr: 'MAROCAIN',    es: 'marroquí',     ipa: 'maʁɔkɛ̃' },
+];
+
+const SIZE = 20;
+let grid = [], placed = [], selecting = false, startCell = null, currentCells = [];
+let foundWords = new Set(), clickCount = 0;
+
+function speak(word) {
+  if (!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(word.toLowerCase().replace('FRANCAIS','français').replace('ESPAGNOL','espagnol').replace('ALLEMAND','allemand').replace('ITALIEN','italien').replace('JAPONAIS','japonais').replace('ANGLAIS','anglais').replace('AMERICAIN','américain').replace('SUISSE','suisse').replace('BELGE','belge').replace('MEXICAIN','mexicain').replace('PORTUGAIS','portugais').replace('CHINOIS','chinois').replace('BRESILIEN','brésilien').replace('CANADIEN','canadien').replace('MAROCAIN','marocain'));
+  u.lang = 'fr-FR'; u.rate = 0.85; u.pitch = 1;
+  const voices = speechSynthesis.getVoices();
+  const fr = voices.find(v => v.lang.startsWith('fr'));
+  if (fr) u.voice = fr;
+  speechSynthesis.speak(u);
+}
+
+function speakWord(wordObj) {
+  const clean = wordObj.fr.charAt(0) + wordObj.fr.slice(1).toLowerCase();
+  const map = {FRANCAIS:'français',ESPAGNOL:'espagnol',ALLEMAND:'allemand',ITALIEN:'italien',JAPONAIS:'japonais',ANGLAIS:'anglais',AMERICAIN:'américain',SUISSE:'suisse',BELGE:'belge',MEXICAIN:'mexicain',PORTUGAIS:'portugais',CHINOIS:'chinois',BRESILIEN:'brésilien',CANADIEN:'canadien',MAROCAIN:'marocain'};
+  const text = map[wordObj.fr] || clean;
+  if (!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'fr-FR'; u.rate = 0.82; u.pitch = 1;
+  const voices = speechSynthesis.getVoices();
+  const fr = voices.find(v => v.lang.startsWith('fr'));
+  if (fr) u.voice = fr;
+  speechSynthesis.speak(u);
+}
+
+function initGrid() {
+  grid = Array.from({length: SIZE}, () => Array(SIZE).fill(''));
+  placed = [];
+  const dirs = [[0,1],[1,0],[0,-1],[-1,0],[1,1],[-1,-1],[1,-1],[-1,1]];
+  for (const w of WORDS) {
+    let tries = 0, ok = false;
+    while (!ok && tries < 200) {
+      tries++;
+      const dir = dirs[Math.floor(Math.random() * dirs.length)];
+      const len = w.fr.length;
+      const maxR = SIZE - (dir[0] > 0 ? len : dir[0] < 0 ? 0 : 0) * (dir[0] > 0 ? 1 : -1);
+      const r = Math.floor(Math.random() * SIZE);
+      const c = Math.floor(Math.random() * SIZE);
+      const er = r + dir[0] * (len - 1);
+      const ec = c + dir[1] * (len - 1);
+      if (er < 0 || er >= SIZE || ec < 0 || ec >= SIZE) continue;
+      let canPlace = true;
+      for (let i = 0; i < len; i++) {
+        const nr = r + dir[0] * i, nc = c + dir[1] * i;
+        if (grid[nr][nc] !== '' && grid[nr][nc] !== w.fr[i]) { canPlace = false; break; }
+      }
+      if (!canPlace) continue;
+      const cells = [];
+      for (let i = 0; i < len; i++) {
+        const nr = r + dir[0] * i, nc = c + dir[1] * i;
+        grid[nr][nc] = w.fr[i]; cells.push([nr, nc]);
+      }
+      placed.push({ word: w, cells });
+      ok = true;
+    }
+  }
+  const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++)
+      if (grid[r][c] === '') grid[r][c] = alpha[Math.floor(Math.random() * alpha.length)];
+}
+
+function renderGrid() {
+  const el = document.getElementById('grid');
+  el.style.gridTemplateColumns = `repeat(${SIZE}, 30px)`;
+  el.innerHTML = '';
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.textContent = grid[r][c];
+      cell.dataset.r = r; cell.dataset.c = c;
+      cell.addEventListener('mousedown', onMouseDown);
+      cell.addEventListener('mouseover', onMouseOver);
+      cell.addEventListener('mouseup', onMouseUp);
+      cell.addEventListener('touchstart', onTouchStart, {passive: true});
+      cell.addEventListener('touchmove', onTouchMove, {passive: false});
+      cell.addEventListener('touchend', onTouchEnd);
+      el.appendChild(cell);
+    }
+  }
+}
+
+function cellEl(r, c) {
+  return document.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+}
+
+function getLine(r1, c1, r2, c2) {
+  const dr = r2 - r1, dc = c2 - c1;
+  const len = Math.max(Math.abs(dr), Math.abs(dc));
+  if (len === 0) return [[r1, c1]];
+  const isDiag = Math.abs(dr) === Math.abs(dc);
+  const isHoriz = dr === 0;
+  const isVert = dc === 0;
+  if (!isDiag && !isHoriz && !isVert) return [];
+  const cells = [];
+  for (let i = 0; i <= len; i++) {
+    const r = r1 + Math.round(dr / len * i);
+    const c = c1 + Math.round(dc / len * i);
+    cells.push([r, c]);
+  }
+  return cells;
+}
+
+function clearSelecting() {
+  document.querySelectorAll('.cell.selecting').forEach(el => {
+    const r = +el.dataset.r, c = +el.dataset.c;
+    if (!isCellFound(r, c)) el.classList.remove('selecting');
+  });
+}
+
+function isCellFound(r, c) {
+  return [...foundWords].some(fw => {
+    const p = placed.find(p => p.word.fr === fw);
+    return p && p.cells.some(([pr, pc]) => pr === r && pc === c);
+  });
+}
+
+function applySelecting(cells) {
+  clearSelecting();
+  for (const [r, c] of cells) {
+    const el = cellEl(r, c);
+    if (el && !isCellFound(r, c)) el.classList.add('selecting');
+  }
+}
+
+function checkWord(cells) {
+  const str = cells.map(([r, c]) => grid[r][c]).join('');
+  const rev = [...str].reverse().join('');
+  for (const p of placed) {
+    if (foundWords.has(p.word.fr)) continue;
+    if (str === p.word.fr || rev === p.word.fr) {
+      foundWords.add(p.word.fr);
+      for (const [r, c] of p.cells) {
+        const el = cellEl(r, c);
+        if (el) { el.classList.remove('selecting'); el.classList.add('found'); }
+      }
+      markChip(p.word.fr);
+      showToast('Trouvé : ' + p.word.fr.charAt(0) + p.word.fr.slice(1).toLowerCase() + ' (' + p.word.es + ')');
+      speakWord(p.word);
+      document.getElementById('found-count').textContent = foundWords.size;
+      if (foundWords.size === WORDS.length) setTimeout(() => { document.getElementById('win-msg').style.display = 'block'; }, 600);
+      return true;
+    }
+  }
+  return false;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.opacity = '1';
+  setTimeout(() => { t.style.opacity = '0'; }, 2500);
+}
+
+function markChip(fr) {
+  const chip = document.querySelector(`.word-chip[data-fr="${fr}"]`);
+  if (chip) chip.classList.add('found');
+}
+
+function onMouseDown(e) {
+  selecting = true;
+  startCell = [+e.currentTarget.dataset.r, +e.currentTarget.dataset.c];
+  currentCells = [startCell];
+  applySelecting(currentCells);
+}
+
+function onMouseOver(e) {
+  if (!selecting) return;
+  const r = +e.currentTarget.dataset.r, c = +e.currentTarget.dataset.c;
+  currentCells = getLine(startCell[0], startCell[1], r, c);
+  applySelecting(currentCells);
+}
+
+function onMouseUp() {
+  if (!selecting) return;
+  selecting = false;
+  clickCount++;
+  document.getElementById('click-count').textContent = clickCount;
+  if (!checkWord(currentCells)) clearSelecting();
+  currentCells = [];
+}
+
+function getTouchCell(e) {
+  e.preventDefault();
+  const t = e.touches[0];
+  const el = document.elementFromPoint(t.clientX, t.clientY);
+  if (el && el.classList.contains('cell')) return [+el.dataset.r, +el.dataset.c];
+  return null;
+}
+
+function onTouchStart(e) {
+  const cell = getTouchCell(e);
+  if (!cell) return;
+  selecting = true;
+  startCell = cell;
+  currentCells = [cell];
+  applySelecting(currentCells);
+}
+
+function onTouchMove(e) {
+  if (!selecting) return;
+  e.preventDefault();
+  const cell = getTouchCell(e);
+  if (!cell) return;
+  currentCells = getLine(startCell[0], startCell[1], cell[0], cell[1]);
+  applySelecting(currentCells);
+}
+
+function onTouchEnd() {
+  if (!selecting) return;
+  selecting = false;
+  clickCount++;
+  document.getElementById('click-count').textContent = clickCount;
+  if (!checkWord(currentCells)) clearSelecting();
+  currentCells = [];
+}
+
+document.addEventListener('mouseup', () => {
+  if (selecting) { selecting = false; if (!checkWord(currentCells)) clearSelecting(); currentCells = []; }
+});
+
+function renderChips() {
+  const container = document.getElementById('words-grid');
+  container.innerHTML = '';
+  for (const w of WORDS) {
+    const chip = document.createElement('div');
+    chip.className = 'word-chip';
+    chip.dataset.fr = w.fr;
+    chip.innerHTML = `<i class="ti ti-volume vol" aria-hidden="true"></i><span class="chip-text">${w.fr.charAt(0) + w.fr.slice(1).toLowerCase()}</span><span class="chip-tr">${w.es}</span>`;
+    chip.addEventListener('click', () => { speakWord(w); });
+    container.appendChild(chip);
+  }
+}
+
+function resetGame() {
+  foundWords.clear(); clickCount = 0;
+  document.getElementById('found-count').textContent = '0';
+  document.getElementById('click-count').textContent = '0';
+  document.getElementById('win-msg').style.display = 'none';
+  document.getElementById('toast').textContent = '';
+  initGrid(); renderGrid(); renderChips();
+}
+
+if (window.speechSynthesis) speechSynthesis.getVoices();
+initGrid(); renderGrid(); renderChips();
+</script>
